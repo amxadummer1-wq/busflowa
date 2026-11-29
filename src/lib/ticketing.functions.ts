@@ -23,10 +23,12 @@ async function getActiveConductorProfile(context: TicketContext) {
   if (roleResult.error || !roleResult.data || profileResult.error || !profileResult.data?.is_active) {
     throw new Error("An active Conductor account is required.");
   }
-  if (!profileResult.data.assigned_bus || !profileResult.data.assigned_route) {
+  const assignedBus = profileResult.data.assigned_bus;
+  const assignedRoute = profileResult.data.assigned_route;
+  if (!assignedBus || !assignedRoute) {
     throw new Error("Ask your administrator to assign a bus and route before creating tickets.");
   }
-  return profileResult.data;
+  return { ...profileResult.data, assignedBus, assignedRoute };
 }
 
 export const getConductorWorkspace = createServerFn({ method: "GET" })
@@ -36,8 +38,8 @@ export const getConductorWorkspace = createServerFn({ method: "GET" })
     const { data: bus, error: busError } = await context.supabase
       .from("buses")
       .select("id, owner_id, bus_number, assigned_route, upi_id, upi_payee_name, is_active")
-      .eq("bus_number", profile.assigned_bus)
-      .eq("assigned_route", profile.assigned_route)
+      .eq("bus_number", profile.assignedBus)
+      .eq("assigned_route", profile.assignedRoute)
       .eq("is_active", true)
       .maybeSingle();
     if (busError || !bus) throw new Error("Your assigned active bus could not be found.");
@@ -99,8 +101,8 @@ export const createConductorTicket = createServerFn({ method: "POST" })
       .from("buses")
       .select("id, owner_id, bus_number, assigned_route, upi_id, upi_payee_name, is_active")
       .eq("id", data.busId)
-      .eq("bus_number", profile.assigned_bus)
-      .eq("assigned_route", profile.assigned_route)
+      .eq("bus_number", profile.assignedBus)
+      .eq("assigned_route", profile.assignedRoute)
       .eq("is_active", true)
       .maybeSingle();
     if (busError || !bus || !bus.assigned_route) {

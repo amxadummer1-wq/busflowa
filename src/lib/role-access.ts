@@ -1,12 +1,11 @@
 import type { Enums } from "@/integrations/supabase/types";
 
 export type AppRole = Enums<"app_role">;
-export type DashboardPath = "/admin" | "/owner" | "/conductor" | "/access-denied";
+export type DashboardPath = "/admin" | "/conductor" | "/access-denied";
 
 export function homeForRoles(roles: readonly AppRole[], isActive: boolean): DashboardPath {
   if (!isActive || roles.length === 0) return "/access-denied";
   if (roles.includes("admin") || roles.includes("head_admin")) return "/admin";
-  if (roles.includes("bus_owner")) return "/owner";
   if (roles.includes("conductor")) return "/conductor";
   return "/access-denied";
 }
@@ -18,16 +17,18 @@ export function canAccessDashboard(
 ): boolean {
   if (!isActive) return false;
 
-  const requestedPath: DashboardPath = {
+  const requestedPathByRole: Record<AppRole, DashboardPath> = {
     admin: "/admin",
     head_admin: "/admin",
-    bus_owner: "/owner",
+    bus_owner: "/access-denied",
     conductor: "/conductor",
-  }[requestedRole];
+  };
   const hasRequestedRole = requestedRole === "admin"
     ? roles.includes("admin") || roles.includes("head_admin")
-    : roles.includes(requestedRole);
+    : requestedRole === "bus_owner"
+      ? false
+      : roles.includes(requestedRole);
 
   return hasRequestedRole
-    && homeForRoles(roles, isActive) === requestedPath;
+    && homeForRoles(roles, isActive) === requestedPathByRole[requestedRole];
 }
