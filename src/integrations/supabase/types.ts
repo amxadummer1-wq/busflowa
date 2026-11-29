@@ -201,6 +201,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      bus_owner_can_read_conductor: {
+        Args: { _conductor_profile_id: string; _owner_id: string }
+        Returns: boolean
+      }
+      conductor_can_read_bus: {
+        Args: { _bus_id: string; _user_id: string }
+        Returns: boolean
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
