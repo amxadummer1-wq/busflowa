@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
 import busSplash from "@/assets/bus-splash.png";
+import busFlowScene from "@/assets/bus-flow-splash-realistic.webp";
 import { BrandLockup } from "@/components/brand-lockup";
 import { getSignedInAccess } from "@/lib/auth-client";
 import { homeForRoles } from "@/lib/role-access";
@@ -43,19 +44,23 @@ function SplashScreen() {
   }, [navigate]);
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-between overflow-hidden bg-background px-6 py-12 text-center sm:py-16">
-      <div className="flex flex-1 flex-col items-center justify-center gap-6">
+    <main className="flex min-h-[100svh] flex-col items-center justify-between overflow-hidden bg-background px-5 py-8 text-center sm:px-8 sm:py-10">
+      <div className="flex w-full flex-1 flex-col items-center justify-center gap-5 sm:gap-6">
         <BrandLockup alignment="center" size="large" />
         <p className="text-sm font-medium text-muted-foreground sm:text-base">
           Ride Smart. Travel Better.
         </p>
+        <div className="splash-scene" aria-label="A BUS FLOW coach travelling through a tropical landscape">
+          <img
+            className="splash-scene-image"
+            src={busFlowScene}
+            alt="Blue intercity coach travelling on a road through a green tropical landscape"
+          />
+        </div>
         <div className="bus-journey-track mt-6" aria-label="Bus moving along a road">
           <img className="bus-journey-image" src={busSplash} alt="Blue intercity coach" />
         </div>
-        <div className="flex flex-col items-center gap-3">
-          <div className="bus-loading-bar h-1 w-24 rounded-full bg-primary" aria-hidden="true" />
-          <p className="text-sm text-muted-foreground">Connecting to your journey...</p>
-        </div>
+        <p className="text-sm font-medium text-muted-foreground">Connecting to your journey...</p>
       </div>
       <p className="text-xs font-semibold uppercase text-primary">BUS FLOW</p>
     </main>

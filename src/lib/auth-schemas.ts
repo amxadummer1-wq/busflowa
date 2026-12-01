@@ -59,10 +59,20 @@ export const createConductorSchema = z.object({
   initialPassword: passwordSchema,
 });
 
+export const createOwnerConductorSchema = createConductorSchema.extend({
+  assignedBus: z.string().trim().min(2, "Choose an active bus owned by your account.").max(80),
+  assignedRoute: z.string().trim().min(2, "Choose a route assigned to that bus.").max(120),
+});
+
 export const updateConductorSchema = z.object({
   id: z.string().uuid(),
   ...conductorFields,
   isActive: z.boolean(),
+});
+
+export const updateOwnerConductorSchema = updateConductorSchema.extend({
+  assignedBus: z.string().trim().min(2, "Choose a bus owned by your account.").max(80),
+  assignedRoute: z.string().trim().min(2, "Choose a route assigned to that bus.").max(120),
 });
 
 export const resetConductorPasswordSchema = z
@@ -75,6 +85,8 @@ export const resetConductorPasswordSchema = z
     path: ["confirmPassword"],
     message: "Passwords do not match.",
   });
+
+export const resetOwnerConductorPasswordSchema = resetConductorPasswordSchema;
 
 export const deleteConductorSchema = z.object({ id: z.string().uuid() });
 

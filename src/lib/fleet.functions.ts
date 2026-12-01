@@ -6,9 +6,12 @@ import type { Database } from "@/integrations/supabase/types";
 import {
   createBusSchema,
   createBusOwnerSchema,
+  createOwnerConductorSchema,
   createOwnerBusSchema,
+  resetOwnerConductorPasswordSchema,
   updateBusSchema,
   updateBusOwnerSchema,
+  updateOwnerConductorSchema,
   updateOwnerBusSchema,
   updateOwnerPaymentSchema,
 } from "@/lib/auth-schemas";
@@ -56,6 +59,47 @@ async function assertActiveOwner(context: FleetContext): Promise<void> {
   if (roleResult.error || !roleResult.data || profileResult.error || !profileResult.data?.is_active) {
     throw new Error("An active Bus Owner account is required.");
   }
+}
+
+async function assertOwnerBusAssignment(
+  context: FleetContext,
+  busNumber: string,
+  assignedRoute: string,
+  requireActive: boolean,
+): Promise<void> {
+  let query = context.supabase
+    .from("buses")
+    .select("id")
+    .eq("owner_id", context.userId)
+    .eq("bus_number", busNumber)
+    .eq("assigned_route", assignedRoute)
+    .limit(1);
+  if (requireActive) query = query.eq("is_active", true);
+  const { data, error } = await query.maybeSingle();
+  if (error || !data) {
+    throw new Error("Choose a bus and route that belong to your fleet.");
+  }
+}
+
+async function assertOwnerConductor(context: FleetContext, conductorId: string) {
+  const [roleResult, profileResult] = await Promise.all([
+    context.supabase.rpc("has_role", { _user_id: conductorId, _role: "conductor" }),
+    context.supabase
+      .from("profiles")
+      .select("email, assigned_bus, assigned_route")
+      .eq("id", conductorId)
+      .maybeSingle(),
+  ]);
+  if (roleResult.error || !roleResult.data || profileResult.error || !profileResult.data) {
+    throw new Error("This conductor is not available in your fleet.");
+  }
+  await assertOwnerBusAssignment(
+    context,
+    profileResult.data.assigned_bus ?? "",
+    profileResult.data.assigned_route ?? "",
+    false,
+  );
+  return profileResult.data;
 }
 
 async function assertBusOwner(context: FleetContext, ownerId: string): Promise<void> {
@@ -307,5 +351,103 @@ export const updateOwnerBus = createServerFn({ method: "POST" })
       .select("id")
       .maybeSingle();
     if (error || !bus) throw new Error("The bus details could not be saved.");
+    return { success: true };
+  });
+
+export const createOwnerConductorAccount = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => createOwnerConductorSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    await assertActiveOwner(context);
+    await assertOwnerBusAssignment(context, data.assignedBus, data.assignedRoute, true);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: created, error } = await supabaseAdmin.auth.admin.createUser({
+      email: data.email,
+      password: data.initialPassword,
+      email_confirm: true,
+      user_metadata: { full_name: data.fullName, phone: data.phone },
+    });
+    if (error || !created.user) {
+      throw new Error("The conductor account could not be created. Check the email and try again.");
+    }
+
+    const conductorId = created.user.id;
+    try {
+      const { error: roleCleanupError } = await supabaseAdmin
+        .from("user_roles")
+        .delete()
+        .eq("user_id", conductorId)
+        .in("role", ["admin", "bus_owner"]);
+      if (roleCleanupError) throw new Error("Role setup failed.");
+      const { error: roleInsertError } = await supabaseAdmin
+        .from("user_roles")
+        .insert({ user_id: conductorId, role: "conductor" });
+      if (roleInsertError) throw new Error("Role setup failed.");
+      const { error: profileError } = await supabaseAdmin
+        .from("profiles")
+        .update({
+          assigned_bus: data.assignedBus,
+          assigned_route: data.assignedRoute,
+          is_active: true,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", conductorId);
+      if (profileError) throw new Error("Profile setup failed.");
+    } catch {
+      await supabaseAdmin.auth.admin.deleteUser(conductorId);
+      throw new Error("The conductor account could not be completed. No account was kept.");
+    }
+    return { success: true, id: conductorId };
+  });
+
+export const updateOwnerConductorAccount = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => updateOwnerConductorSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    await assertActiveOwner(context);
+    const existingProfile = await assertOwnerConductor(context, data.id);
+    await assertOwnerBusAssignment(context, data.assignedBus, data.assignedRoute, false);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error: authError } = await supabaseAdmin.auth.admin.updateUserById(data.id, {
+      email: data.email,
+      email_confirm: true,
+      user_metadata: { full_name: data.fullName, phone: data.phone },
+    });
+    if (authError) throw new Error("The conductor account could not be updated.");
+    const { error: profileError } = await supabaseAdmin
+      .from("profiles")
+      .update({
+        email: data.email,
+        full_name: data.fullName,
+        phone: data.phone,
+        assigned_bus: data.assignedBus,
+        assigned_route: data.assignedRoute,
+        is_active: data.isActive,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", data.id);
+    if (profileError) {
+      if (existingProfile.email) {
+        await supabaseAdmin.auth.admin.updateUserById(data.id, {
+          email: existingProfile.email,
+          email_confirm: true,
+        });
+      }
+      throw new Error("The conductor details could not be saved.");
+    }
+    return { success: true };
+  });
+
+export const resetOwnerConductorPassword = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => resetOwnerConductorPasswordSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    await assertActiveOwner(context);
+    await assertOwnerConductor(context, data.id);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin.auth.admin.updateUserById(data.id, {
+      password: data.password,
+    });
+    if (error) throw new Error("The conductor password could not be reset.");
     return { success: true };
   });
