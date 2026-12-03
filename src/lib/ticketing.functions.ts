@@ -47,7 +47,7 @@ export const getConductorWorkspace = createServerFn({ method: "GET" })
     const [ticketsResult, ownerResult] = await Promise.all([
       context.supabase
         .from("tickets")
-        .select("id, ticket_code, bus_number, assigned_route, boarding_point, destination, passenger_count, fare_amount, payment_status, created_at")
+        .select("id, ticket_code, bus_number, assigned_route, boarding_point, destination, passenger_count, fare_amount, upi_id, upi_payee_name, payment_status, created_at")
         .eq("conductor_id", context.userId)
         .order("created_at", { ascending: false })
         .limit(20),
@@ -86,8 +86,17 @@ export const getConductorWorkspace = createServerFn({ method: "GET" })
         destination: ticket.destination,
         passengerCount: ticket.passenger_count,
         fareAmount: ticket.fare_amount,
+        upiId: ticket.upi_id,
+        upiPayeeName: ticket.upi_payee_name,
         paymentStatus: ticket.payment_status,
         createdAt: ticket.created_at,
+        upiUri: buildUpiPaymentUri({
+          upiId: ticket.upi_id,
+          payeeName: ticket.upi_payee_name,
+          amount: ticket.fare_amount,
+          ticketCode: ticket.ticket_code,
+        }),
+        ticketQrValue: buildTicketQrValue(ticket.ticket_code),
       })),
     };
   });

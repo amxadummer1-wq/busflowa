@@ -33,10 +33,15 @@ describe("role-based dashboard access", () => {
     expect(homeForRoles([], true)).toBe("/access-denied");
   });
 
-  it("denies Bus Owners workspace access until their dedicated workspace exists", () => {
-    expect(homeForRoles(["bus_owner"], true)).toBe("/access-denied");
-    expect(canAccessDashboard(["bus_owner"], "bus_owner", true)).toBe(false);
+  it("sends active Bus Owners to their own workspace", () => {
+    expect(homeForRoles(["bus_owner"], true)).toBe("/owner");
+    expect(canAccessDashboard(["bus_owner"], "bus_owner", true)).toBe(true);
     expect(canAccessDashboard(["bus_owner"], "admin", true)).toBe(false);
     expect(canAccessDashboard(["bus_owner"], "conductor", true)).toBe(false);
+  });
+
+  it("does not let overlapping owner and conductor roles bypass the owner workspace boundary", () => {
+    expect(homeForRoles(["bus_owner", "conductor"], true)).toBe("/owner");
+    expect(canAccessDashboard(["bus_owner", "conductor"], "conductor", true)).toBe(false);
   });
 });
