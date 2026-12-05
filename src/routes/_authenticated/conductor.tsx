@@ -62,7 +62,7 @@ function ConductorWorkspace() {
   const queryClient = useQueryClient();
   const createTicket = useServerFn(createConductorTicket);
   const confirmPayment = useServerFn(confirmConductorTicketPayment);
-  const [form, setForm] = useState<TicketInput>({ ...emptyTicket, busId: workspace.bus.id });
+  const [form, setForm] = useState<TicketInput>({ ...emptyTicket, busId: workspace.bus?.id ?? "" });
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [errorText, setErrorText] = useState("");
@@ -75,6 +75,10 @@ function ConductorWorkspace() {
     event.preventDefault();
     setFeedback("");
     setErrorText("");
+    if (!workspace.bus) {
+      setErrorText("Ask your Bus Owner or administrator to assign an active bus and route.");
+      return;
+    }
     const parsed = createTicketSchema.safeParse({
       ...form,
       passengerCount: Number(form.passengerCount),
@@ -141,22 +145,27 @@ function ConductorWorkspace() {
             <p className="mt-2 text-sm text-muted-foreground">Issue tickets and record payment after checking the passenger’s receipt.</p>
           </div>
           <div className="flex items-center gap-2 rounded-md bg-secondary px-3 py-2 text-sm font-medium text-secondary-foreground">
-            <BusFront className="size-4" /> {workspace.bus.busNumber}
+            <BusFront className="size-4" /> {workspace.bus?.busNumber ?? "No active bus"}
           </div>
         </section>
 
         <section className="mt-6 grid gap-3 sm:grid-cols-2" aria-label="Assigned service">
           <Card className="flex items-center gap-3 rounded-lg border-border/80 p-4 shadow-sm">
             <span className="grid size-10 place-items-center rounded-md bg-secondary text-primary"><BusFront className="size-5" /></span>
-            <div><p className="text-xs text-muted-foreground">Assigned bus</p><p className="mt-1 font-semibold">{workspace.bus.busNumber}</p></div>
+            <div><p className="text-xs text-muted-foreground">Assigned bus</p><p className="mt-1 font-semibold">{workspace.bus?.busNumber ?? "Not assigned"}</p></div>
           </Card>
           <Card className="flex items-center gap-3 rounded-lg border-border/80 p-4 shadow-sm">
             <span className="grid size-10 place-items-center rounded-md bg-secondary text-primary"><MapPin className="size-5" /></span>
-            <div><p className="text-xs text-muted-foreground">Assigned route</p><p className="mt-1 font-semibold">{workspace.bus.assignedRoute || "Not assigned"}</p></div>
+            <div><p className="text-xs text-muted-foreground">Assigned route</p><p className="mt-1 font-semibold">{workspace.bus?.assignedRoute || "Not assigned"}</p></div>
           </Card>
         </section>
 
-        {!workspace.bus.paymentReady ? (
+        {workspace.assignmentIssue ? (
+          <div className="mt-6 rounded-md border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive" role="alert">
+            {workspace.assignmentIssue}
+          </div>
+        ) : null}
+        {workspace.bus && !workspace.bus.paymentReady ? (
           <div className="mt-6 rounded-md border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive" role="alert">
             Payment details are not ready. Ask the Bus Owner to add a UPI ID and payee name before creating tickets.
           </div>
@@ -182,7 +191,7 @@ function ConductorWorkspace() {
             <label className="text-sm font-medium">Fare (INR)
               <Input className="mt-1.5 h-11 rounded-md" type="number" min="0.01" step="0.01" required value={form.fareAmount} onChange={(event) => setField("fareAmount", event.target.value)} placeholder="0.00" />
             </label>
-            <Button className="h-11 rounded-md sm:col-span-2" type="submit" disabled={busy || !workspace.bus.paymentReady}>
+            <Button className="h-11 rounded-md sm:col-span-2" type="submit" disabled={busy || !workspace.bus || !workspace.bus.paymentReady}>
               <WalletCards /> {busy ? "Working…" : "Create ticket & show payment QR"}
             </Button>
           </form>

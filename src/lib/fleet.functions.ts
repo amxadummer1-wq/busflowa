@@ -15,6 +15,7 @@ import {
   updateOwnerBusSchema,
   updateOwnerPaymentSchema,
 } from "@/lib/auth-schemas";
+import { exclusiveRolesForProvisionedAccount } from "@/lib/role-access";
 
 type FleetContext = {
   supabase: SupabaseClient<Database>;
@@ -42,12 +43,16 @@ export type FleetBusRecord = {
 };
 
 async function assertPlatformAdmin(context: FleetContext): Promise<void> {
-  const [adminResult, headAdminResult] = await Promise.all([
+  const [adminResult, headAdminResult, profileResult] = await Promise.all([
     context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" }),
     context.supabase.rpc("has_role", { _user_id: context.userId, _role: "head_admin" }),
+    context.supabase.from("profiles").select("is_active").eq("id", context.userId).maybeSingle(),
   ]);
-  if (adminResult.error || headAdminResult.error || (!adminResult.data && !headAdminResult.data)) {
-    throw new Error("Head Admin access is required for this action.");
+  if (
+    adminResult.error || headAdminResult.error || profileResult.error ||
+    (!adminResult.data && !headAdminResult.data) || !profileResult.data?.is_active
+  ) {
+    throw new Error("Active Head Admin access is required for this action.");
   }
 }
 
@@ -256,7 +261,7 @@ export const getOwnerWorkspace = createServerFn({ method: "GET" })
     const staffResult = busNumbers.length
       ? await context.supabase
           .from("profiles")
-          .select("id, full_name, email, assigned_bus, assigned_route, is_active")
+          .select("id, full_name, email, phone, assigned_bus, assigned_route, is_active")
           .in("assigned_bus", busNumbers)
           .order("full_name")
       : { data: [], error: null };
@@ -281,6 +286,7 @@ export const getOwnerWorkspace = createServerFn({ method: "GET" })
         id: profile.id,
         fullName: profile.full_name,
         email: profile.email ?? "",
+        phone: profile.phone,
         assignedBus: profile.assigned_bus ?? "",
         assignedRoute: profile.assigned_route ?? "",
         isActive: profile.is_active,
@@ -376,12 +382,11 @@ export const createOwnerConductorAccount = createServerFn({ method: "POST" })
       const { error: roleCleanupError } = await supabaseAdmin
         .from("user_roles")
         .delete()
-        .eq("user_id", conductorId)
-        .in("role", ["admin", "bus_owner"]);
+        .eq("user_id", conductorId);
       if (roleCleanupError) throw new Error("Role setup failed.");
       const { error: roleInsertError } = await supabaseAdmin
         .from("user_roles")
-        .insert({ user_id: conductorId, role: "conductor" });
+        .insert(exclusiveRolesForProvisionedAccount("conductor").map((role) => ({ user_id: conductorId, role })));
       if (roleInsertError) throw new Error("Role setup failed.");
       const { error: profileError } = await supabaseAdmin
         .from("profiles")

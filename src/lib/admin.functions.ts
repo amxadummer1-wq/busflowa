@@ -11,6 +11,7 @@ import {
   updateBusOwnerSchema,
   updateConductorSchema,
 } from "@/lib/auth-schemas";
+import { exclusiveRolesForProvisionedAccount } from "@/lib/role-access";
 
 type AuthContext = {
   supabase: SupabaseClient<Database>;
@@ -38,15 +39,29 @@ export type AdminWorkspace = {
     todaysBookings: number;
   };
   staff: StaffRecord[];
+  recentTickets: {
+    id: string;
+    ticketCode: string;
+    busNumber: string;
+    assignedRoute: string;
+    destination: string;
+    fareAmount: number;
+    paymentStatus: string;
+    createdAt: string;
+  }[];
 };
 
 async function assertAdmin(context: AuthContext): Promise<void> {
-  const [adminResult, headAdminResult] = await Promise.all([
+  const [adminResult, headAdminResult, profileResult] = await Promise.all([
     context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" }),
     context.supabase.rpc("has_role", { _user_id: context.userId, _role: "head_admin" }),
+    context.supabase.from("profiles").select("is_active").eq("id", context.userId).maybeSingle(),
   ]);
-  if (adminResult.error || headAdminResult.error || (!adminResult.data && !headAdminResult.data)) {
-    throw new Error("Head Admin access is required for this action.");
+  if (
+    adminResult.error || headAdminResult.error || profileResult.error ||
+    (!adminResult.data && !headAdminResult.data) || !profileResult.data?.is_active
+  ) {
+    throw new Error("Active Head Admin access is required for this action.");
   }
 }
 
@@ -70,7 +85,7 @@ export const getAdminWorkspace = createServerFn({ method: "GET" })
       indiaNow.getUTCMonth(),
       indiaNow.getUTCDate(),
     ) - 330 * 60 * 1000).toISOString();
-    const [profilesResult, rolesResult, busesResult, ticketsResult] = await Promise.all([
+    const [profilesResult, rolesResult, busesResult, ticketsResult, recentTicketsResult] = await Promise.all([
       context.supabase
         .from("profiles")
         .select("id, email, full_name, phone, assigned_bus, assigned_route, is_active")
@@ -81,9 +96,14 @@ export const getAdminWorkspace = createServerFn({ method: "GET" })
         .from("tickets")
         .select("id", { count: "exact", head: true })
         .gte("created_at", indiaDayStart),
+      context.supabase
+        .from("tickets")
+        .select("id, ticket_code, bus_number, assigned_route, destination, fare_amount, payment_status, created_at")
+        .order("created_at", { ascending: false })
+        .limit(30),
     ]);
 
-    if (profilesResult.error || rolesResult.error || busesResult.error || ticketsResult.error) {
+    if (profilesResult.error || rolesResult.error || busesResult.error || ticketsResult.error || recentTicketsResult.error) {
       throw new Error("The Admin workspace could not be loaded. Please refresh and try again.");
     }
 
@@ -121,6 +141,16 @@ export const getAdminWorkspace = createServerFn({ method: "GET" })
         todaysBookings: ticketsResult.count ?? 0,
       },
       staff,
+      recentTickets: (recentTicketsResult.data ?? []).map((ticket) => ({
+        id: ticket.id,
+        ticketCode: ticket.ticket_code,
+        busNumber: ticket.bus_number,
+        assignedRoute: ticket.assigned_route,
+        destination: ticket.destination,
+        fareAmount: ticket.fare_amount,
+        paymentStatus: ticket.payment_status,
+        createdAt: ticket.created_at,
+      })),
     };
   });
 
@@ -142,16 +172,15 @@ export const createBusOwnerAccount = createServerFn({ method: "POST" })
 
     const userId = created.user.id;
     try {
-      const { error: removeAdminRoleError } = await supabaseAdmin
+      const { error: removeExistingRolesError } = await supabaseAdmin
         .from("user_roles")
         .delete()
-        .eq("user_id", userId)
-        .eq("role", "admin");
-      if (removeAdminRoleError) throw new Error("Role setup failed.");
+        .eq("user_id", userId);
+      if (removeExistingRolesError) throw new Error("Role setup failed.");
 
       const { error: addOwnerRoleError } = await supabaseAdmin
         .from("user_roles")
-        .insert({ user_id: userId, role: "bus_owner" });
+        .insert(exclusiveRolesForProvisionedAccount("bus_owner").map((role) => ({ user_id: userId, role })));
       if (addOwnerRoleError) throw new Error("Role setup failed.");
 
       const { error: profileError } = await supabaseAdmin
@@ -236,16 +265,15 @@ export const createConductorAccount = createServerFn({ method: "POST" })
 
     const userId = created.user.id;
     try {
-      const { error: removeAdminRoleError } = await supabaseAdmin
+      const { error: removeExistingRolesError } = await supabaseAdmin
         .from("user_roles")
         .delete()
-        .eq("user_id", userId)
-        .eq("role", "admin");
-      if (removeAdminRoleError) throw new Error("Role setup failed.");
+        .eq("user_id", userId);
+      if (removeExistingRolesError) throw new Error("Role setup failed.");
 
       const { error: addConductorRoleError } = await supabaseAdmin
         .from("user_roles")
-        .insert({ user_id: userId, role: "conductor" });
+        .insert(exclusiveRolesForProvisionedAccount("conductor").map((role) => ({ user_id: userId, role })));
       if (addConductorRoleError) throw new Error("Role setup failed.");
 
       const { error: profileError } = await supabaseAdmin

@@ -3,6 +3,10 @@ import type { Enums } from "@/integrations/supabase/types";
 export type AppRole = Enums<"app_role">;
 export type DashboardPath = "/admin" | "/owner" | "/conductor" | "/access-denied";
 
+export function exclusiveRolesForProvisionedAccount(role: "bus_owner" | "conductor"): AppRole[] {
+  return [role];
+}
+
 export function homeForRoles(roles: readonly AppRole[], isActive: boolean): DashboardPath {
   if (!isActive || roles.length === 0) return "/access-denied";
   if (roles.includes("admin") || roles.includes("head_admin")) return "/admin";

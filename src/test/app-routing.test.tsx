@@ -22,4 +22,20 @@ describe("App routing", () => {
 
     expect(matches.at(-1)?.routeId).toBe("/_authenticated/conductor");
   });
+
+  it("matches the protected Bus Owner destination", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+
+    const matches = router.matchRoutes("/owner");
+
+    expect(matches.at(-1)?.routeId).toBe("/_authenticated/owner");
+  });
+
+  it("preserves the private Admin portal's exact one-segment URL", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+
+    const matches = router.matchRoutes("/php.login.admin");
+
+    expect(matches.at(-1)?.routeId).toBe("/$slug");
+  });
 });

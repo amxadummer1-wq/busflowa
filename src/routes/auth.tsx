@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Eye, EyeOff, LoaderCircle, LockKeyhole, Mail, Phone, UserRound } from "lucide-react";
-import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
 
 import busSplash from "@/assets/bus-splash.png";
 import { BrandLockup } from "@/components/brand-lockup";
@@ -11,8 +10,8 @@ import { lovable } from "@/integrations/lovable/index";
 import { supabase } from "@/integrations/supabase/client";
 import { getSignedInAccess } from "@/lib/auth-client";
 import {
-  adminRegistrationSchema,
   forgotPasswordSchema,
+  ownerRegistrationSchema,
   signInSchema,
 } from "@/lib/auth-schemas";
 import { homeForRoles } from "@/lib/role-access";
@@ -23,7 +22,7 @@ export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
       { title: "Sign in | BUS FLOW" },
-      { name: "description", content: "Sign in or create an Admin account for BUS FLOW." },
+      { name: "description", content: "Sign in or create a Bus Owner account for BUS FLOW." },
       { property: "og:title", content: "Sign in | BUS FLOW" },
       { property: "og:description", content: "Sign in or create an Admin account for BUS FLOW." },
       { property: "og:type", content: "website" },
@@ -114,7 +113,7 @@ function AuthPage() {
   async function handleRegistration(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     clearMessages();
-    const parsed = adminRegistrationSchema.safeParse({
+    const parsed = ownerRegistrationSchema.safeParse({
       fullName,
       email,
       phone,
@@ -137,7 +136,7 @@ function AuthPage() {
     });
 
     if (error) {
-      setErrorText("The Admin account could not be created. Check the details and try again.");
+      setErrorText("The Bus Owner account could not be created. Check the details and try again.");
       setBusy(false);
       return;
     }
@@ -182,10 +181,10 @@ function AuthPage() {
     setBusy(false);
   }
 
-  async function handleSocialSignIn(provider: "google" | "lovable") {
+  async function handleGoogleSignIn() {
     clearMessages();
     setBusy(true);
-    const result = await lovable.auth.signInWithOAuth(provider, {
+    const result = await lovable.auth.signInWithOAuth("google", {
       redirect_uri: window.location.origin,
     });
 
@@ -206,12 +205,12 @@ function AuthPage() {
     }
   }
 
-  const pageTitle = mode === "register" ? "Create your Admin account" : "Welcome back";
+  const pageTitle = mode === "register" ? "Create your Bus Owner account" : "Welcome back";
   const pageSubtitle =
     mode === "forgot"
       ? "We’ll send a secure link to reset your password."
       : mode === "register"
-        ? "Set up your BUS FLOW administrator account."
+        ? "Set up your BUS FLOW Bus Owner account."
         : "Sign in to continue";
 
   return (
@@ -431,7 +430,7 @@ function AuthPage() {
                   </div>
                   <Button className="mt-2 h-12 w-full rounded-md text-base" type="submit" disabled={busy}>
                     {busy ? <LoaderCircle className="animate-spin" /> : null}
-                    Create Admin Account
+                    Create Bus Owner Account
                   </Button>
                 </form>
               )}
@@ -488,20 +487,10 @@ function AuthPage() {
                       variant="outline"
                       className="h-11 w-full border-google-border bg-google-background text-sm font-medium text-google-foreground hover:bg-google-hover hover:text-google-foreground"
                       disabled={busy}
-                      onClick={() => void handleSocialSignIn("google")}
+                      onClick={() => void handleGoogleSignIn()}
                     >
                       <GoogleLogo />
                       Continue with Google
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="h-11 w-full"
-                      disabled={busy}
-                      onClick={() => void handleSocialSignIn("lovable")}
-                    >
-                      <LovableMark className="size-[18px]" />
-                      Continue with Lovable
                     </Button>
                   </div>
                 </>

@@ -42,25 +42,56 @@ export const getConductorWorkspace = createServerFn({ method: "GET" })
       .eq("assigned_route", profile.assignedRoute)
       .eq("is_active", true)
       .maybeSingle();
-    if (busError || !bus) throw new Error("Your assigned active bus could not be found.");
+    if (busError) throw new Error("The assigned bus could not be checked. Please try again.");
 
-    const [ticketsResult, ownerResult] = await Promise.all([
-      context.supabase
-        .from("tickets")
-        .select("id, ticket_code, bus_number, assigned_route, boarding_point, destination, passenger_count, fare_amount, upi_id, upi_payee_name, payment_status, created_at")
-        .eq("conductor_id", context.userId)
-        .order("created_at", { ascending: false })
-        .limit(20),
-      (async () => {
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-        return supabaseAdmin
-          .from("profiles")
-          .select("upi_id, upi_payee_name, is_active")
-          .eq("id", bus.owner_id)
-          .maybeSingle();
-      })(),
-    ]);
-    if (ticketsResult.error || ownerResult.error || !ownerResult.data?.is_active) {
+    const ticketsResult = await context.supabase
+      .from("tickets")
+      .select("id, ticket_code, bus_number, assigned_route, boarding_point, destination, passenger_count, fare_amount, upi_id, upi_payee_name, payment_status, created_at")
+      .eq("conductor_id", context.userId)
+      .order("created_at", { ascending: false })
+      .limit(20);
+    if (ticketsResult.error) {
+      throw new Error("Your recent ticket activity could not be loaded.");
+    }
+
+    const tickets = (ticketsResult.data ?? []).map((ticket) => ({
+      id: ticket.id,
+      ticketCode: ticket.ticket_code,
+      busNumber: ticket.bus_number,
+      assignedRoute: ticket.assigned_route,
+      boardingPoint: ticket.boarding_point,
+      destination: ticket.destination,
+      passengerCount: ticket.passenger_count,
+      fareAmount: ticket.fare_amount,
+      upiId: ticket.upi_id,
+      upiPayeeName: ticket.upi_payee_name,
+      paymentStatus: ticket.payment_status,
+      createdAt: ticket.created_at,
+      upiUri: buildUpiPaymentUri({
+        upiId: ticket.upi_id,
+        payeeName: ticket.upi_payee_name,
+        amount: ticket.fare_amount,
+        ticketCode: ticket.ticket_code,
+      }),
+      ticketQrValue: buildTicketQrValue(ticket.ticket_code),
+    }));
+
+    if (!bus) {
+      return {
+        conductorName: profile.full_name,
+        bus: null,
+        assignmentIssue: "Ask your Bus Owner or administrator to assign an active bus and route.",
+        tickets,
+      };
+    }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const ownerResult = await supabaseAdmin
+      .from("profiles")
+      .select("upi_id, upi_payee_name, is_active")
+      .eq("id", bus.owner_id)
+      .maybeSingle();
+    if (ownerResult.error || !ownerResult.data?.is_active) {
       throw new Error("Your assigned bus payment details could not be loaded.");
     }
 
@@ -77,27 +108,8 @@ export const getConductorWorkspace = createServerFn({ method: "GET" })
         assignedRoute: bus.assigned_route ?? "",
         paymentReady: paymentTarget !== null,
       },
-      tickets: (ticketsResult.data ?? []).map((ticket) => ({
-        id: ticket.id,
-        ticketCode: ticket.ticket_code,
-        busNumber: ticket.bus_number,
-        assignedRoute: ticket.assigned_route,
-        boardingPoint: ticket.boarding_point,
-        destination: ticket.destination,
-        passengerCount: ticket.passenger_count,
-        fareAmount: ticket.fare_amount,
-        upiId: ticket.upi_id,
-        upiPayeeName: ticket.upi_payee_name,
-        paymentStatus: ticket.payment_status,
-        createdAt: ticket.created_at,
-        upiUri: buildUpiPaymentUri({
-          upiId: ticket.upi_id,
-          payeeName: ticket.upi_payee_name,
-          amount: ticket.fare_amount,
-          ticketCode: ticket.ticket_code,
-        }),
-        ticketQrValue: buildTicketQrValue(ticket.ticket_code),
-      })),
+      assignmentIssue: null,
+      tickets,
     };
   });
 

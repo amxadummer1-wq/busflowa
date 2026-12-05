@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { createFileRoute, redirect, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
@@ -28,6 +28,7 @@ import {
 import { z } from "zod";
 
 import { BrandLockup } from "@/components/brand-lockup";
+import { AdminPlatformManagement } from "@/components/admin-platform-management";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -48,6 +49,7 @@ import {
   updateConductorAccount,
 } from "@/lib/admin.functions";
 import type { StaffRecord } from "@/lib/admin.functions";
+import { getAdminBuses, getAdminOwners } from "@/lib/fleet.functions";
 import {
   createConductorSchema,
   deleteConductorSchema,
@@ -78,7 +80,14 @@ export const Route = createFileRoute("/_authenticated/admin")({
     }
     return { access };
   },
-  loader: () => getAdminWorkspace(),
+  loader: async () => {
+    const [workspace, owners, fleet] = await Promise.all([
+      getAdminWorkspace(),
+      getAdminOwners(),
+      getAdminBuses(),
+    ]);
+    return { ...workspace, owners, buses: fleet.buses };
+  },
   component: AdminDashboard,
 });
 
@@ -164,7 +173,7 @@ function AdminDashboard() {
     await router.invalidate();
   }
 
-  async function handleCreate(event: React.FormEvent<HTMLFormElement>) {
+  async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setDialogError("");
     const parsed = createConductorSchema.safeParse(form);
@@ -185,7 +194,7 @@ function AdminDashboard() {
     }
   }
 
-  async function handleUpdate(event: React.FormEvent<HTMLFormElement>) {
+  async function handleUpdate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedStaff) return;
     setDialogError("");
@@ -206,7 +215,7 @@ function AdminDashboard() {
     }
   }
 
-  async function handleResetPassword(event: React.FormEvent<HTMLFormElement>) {
+  async function handleResetPassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedStaff) return;
     const parsed = resetConductorPasswordSchema.safeParse({
@@ -273,11 +282,11 @@ function AdminDashboard() {
 
   const quickAccess = [
     { label: "Users & Staff", icon: UsersRound, active: true, target: "staff" },
-    { label: "Bus Owners", icon: CircleUserRound, active: false, target: "" },
-    { label: "Manage Buses", icon: BusFront, active: false, target: "" },
-    { label: "Manage Routes", icon: MapPin, active: false, target: "" },
+    { label: "Bus Owners", icon: CircleUserRound, active: true, target: "owners" },
+    { label: "Manage Buses", icon: BusFront, active: true, target: "fleet" },
+    { label: "Manage Routes", icon: MapPin, active: true, target: "fleet" },
     { label: "Conductors", icon: Activity, active: true, target: "staff" },
-    { label: "Bookings", icon: Ticket, active: false, target: "" },
+    { label: "Bookings", icon: Ticket, active: true, target: "bookings" },
     { label: "Passengers", icon: UsersRound, active: false, target: "" },
     { label: "Reports & Analytics", icon: FileChartColumnIncreasing, active: false, target: "" },
     { label: "Notifications", icon: Bell, active: false, target: "" },
@@ -313,12 +322,12 @@ function AdminDashboard() {
         <section className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4">
           <div className="min-w-0">
             <p className="text-sm font-medium text-primary">Operations overview</p>
-            <h1 className="font-display mt-1 truncate text-2xl font-semibold sm:text-3xl">Hello, Admin</h1>
-            <p className="mt-1 truncate text-sm text-muted-foreground">{workspace.adminName}</p>
+            <h1 className="font-display mt-1 truncate text-2xl font-semibold sm:text-3xl">Hello, {workspace.adminName}</h1>
+            <p className="mt-1 truncate text-sm text-muted-foreground">{access.email}</p>
           </div>
           <div className="hidden items-center gap-2 rounded-full bg-secondary px-3 py-2 text-sm font-medium text-secondary-foreground sm:flex">
             <ShieldCheck className="size-4" />
-            Administrator
+            Head Admin
           </div>
         </section>
 
@@ -490,6 +499,38 @@ function AdminDashboard() {
             </div>
           )}
         </section>
+        <AdminPlatformManagement
+          owners={workspace.owners}
+          buses={workspace.buses}
+          onChanged={() => router.invalidate()}
+        />
+        <section id="bookings" className="mt-9 scroll-mt-6" aria-labelledby="admin-bookings-title">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-sm font-medium text-primary">Operations</p>
+              <h2 id="admin-bookings-title" className="font-display mt-1 text-xl font-semibold">Recent ticket activity</h2>
+            </div>
+            <span className="text-sm text-muted-foreground">{workspace.recentTickets.length} shown</span>
+          </div>
+          {workspace.recentTickets.length ? (
+            <div className="mt-3 divide-y divide-border border-y border-border">
+              {workspace.recentTickets.map((ticket) => (
+                <article key={ticket.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
+                  <div className="min-w-0">
+                    <h3 className="break-all font-semibold">{ticket.ticketCode} · {ticket.busNumber}</h3>
+                    <p className="mt-1 text-sm text-muted-foreground">{ticket.assignedRoute} · to {ticket.destination} · ₹{ticket.fareAmount.toFixed(2)}</p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${ticket.paymentStatus === "confirmed" ? "bg-chart-2/15 text-chart-2" : "bg-chart-3/15 text-chart-3"}`}>{ticket.paymentStatus === "confirmed" ? "Paid" : "Pending"}</span>
+                    <span className="text-xs text-muted-foreground">{new Date(ticket.createdAt).toLocaleString()}</span>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div className="mt-3 border-y border-border py-12 text-center"><Ticket className="mx-auto size-8 text-muted-foreground" /><p className="mt-3 text-sm font-medium">No ticket activity yet</p></div>
+          )}
+        </section>
       </div>
 
       <Dialog open={dialog !== null} onOpenChange={(open) => !open && setDialog(null)}>
@@ -597,7 +638,7 @@ function FormField({
 }: {
   label: string;
   id: string;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   return (
     <div className="min-w-0">

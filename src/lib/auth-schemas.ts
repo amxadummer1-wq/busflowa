@@ -21,7 +21,7 @@ const passwordSchema = z
 
 export const signInSchema = z.object({ email: emailSchema, password: z.string().min(1).max(128) });
 
-export const adminRegistrationSchema = z
+export const ownerRegistrationSchema = z
   .object({
     fullName: z.string().trim().min(2, "Enter your full name.").max(120),
     email: emailSchema,
@@ -142,4 +142,4 @@ export const createTicketSchema = z.object({
 export const confirmTicketSchema = z.object({ id: z.string().uuid() });
 
 export type SignInInput = z.infer<typeof signInSchema>;
-export type AdminRegistrationInput = z.infer<typeof adminRegistrationSchema>;
+export type OwnerRegistrationInput = z.infer<typeof ownerRegistrationSchema>;

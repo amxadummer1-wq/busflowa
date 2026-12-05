@@ -10,6 +10,10 @@ export type SignedInAccess = {
 };
 
 export async function getSignedInAccess(): Promise<SignedInAccess | null> {
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw new Error("Unable to verify your sign-in. Please try again.");
+  if (!sessionData.session) return null;
+
   const { data: userData, error: userError } = await supabase.auth.getUser();
   if (userError) throw new Error("Unable to verify your sign-in. Please try again.");
   const user = userData.user;

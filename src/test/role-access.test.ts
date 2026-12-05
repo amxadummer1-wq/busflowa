@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { canAccessDashboard, homeForRoles } from "@/lib/role-access";
+import { canAccessDashboard, exclusiveRolesForProvisionedAccount, homeForRoles } from "@/lib/role-access";
 
 describe("role-based dashboard access", () => {
   it("sends Admin accounts to the Admin dashboard", () => {
@@ -38,6 +38,11 @@ describe("role-based dashboard access", () => {
     expect(canAccessDashboard(["bus_owner"], "bus_owner", true)).toBe(true);
     expect(canAccessDashboard(["bus_owner"], "admin", true)).toBe(false);
     expect(canAccessDashboard(["bus_owner"], "conductor", true)).toBe(false);
+  });
+
+  it("provisions Bus Owner and Conductor accounts with only their assigned role", () => {
+    expect(exclusiveRolesForProvisionedAccount("bus_owner")).toEqual(["bus_owner"]);
+    expect(exclusiveRolesForProvisionedAccount("conductor")).toEqual(["conductor"]);
   });
 
   it("does not let overlapping owner and conductor roles bypass the owner workspace boundary", () => {
