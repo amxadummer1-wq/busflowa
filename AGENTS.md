@@ -37,3 +37,4 @@ use the editor.
 - Keep the `/` route as the splash/auth entry and place named role pages beneath a shared authenticated route layout. This preserves one home route and a consistent session gate.
 - Build role workspaces as authenticated routes, with server-side role and active-account checks on every privileged data operation.
 - Preserve the literal `/php.login.admin` URL with a one-segment dynamic route, because TanStack file-route dots normally become path separators.
+- Provide phone installation through the web manifest and public icons only; avoid app-shell service workers unless offline behavior is requested, because installability does not require offline caching.
