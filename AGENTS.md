@@ -35,6 +35,6 @@ use the editor.
 - Route active `head_admin` and legacy `admin` accounts to `/admin`, `bus_owner` accounts to `/owner`, and conductors to `/conductor`; distinct role gates prevent workspace overlap.
 - Store owner-wide UPI settings in `public.profiles` and optional per-bus overrides in `public.buses`; scope bus access by owner so payment details stay within the correct fleet.
 - Keep the `/` route as the splash/auth entry and place named role pages beneath a shared authenticated route layout. This preserves one home route and a consistent session gate.
-- Build role workspaces as authenticated routes, with server-side role and active-account checks on every privileged data operation.
+- Keep `/admin` platform-only for Bus Owner oversight; Bus Owners manage their own buses, routes, UPI, and assigned Conductors, while Conductors ticket only for assigned active buses, because each workspace represents a distinct operator role.
 - Preserve the literal `/php.login.admin` URL with a one-segment dynamic route, because TanStack file-route dots normally become path separators.
 - Provide phone installation through the web manifest and public icons only; avoid app-shell service workers unless offline behavior is requested, because installability does not require offline caching.

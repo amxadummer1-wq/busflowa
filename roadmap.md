@@ -11,3 +11,5 @@
 - [ ] Verify authenticated Owner/Conductor/Admin login and payment completion with a signed-in test account and configured bus/UPI details.
 - [x] Fix the earlier build blockers and keep a protected Conductor destination available.
 - [x] Use the realistic BUS FLOW bus scene on the splash screen with smooth motion and automatic sign-in navigation.
+- [ ] Keep Head Admin, Bus Owner, and Conductor sign-in choices and workspaces clearly distinct; reserve platform oversight for Admin and fleet/staff controls for Owners.
+- [ ] Verify workspace entry choices and role-routing protections, then inspect the updated mobile sign-in screen and current preview build status.
